@@ -8,7 +8,8 @@
   :components ((:file "src/package")
                (:file "src/utils")
                (:file "src/constants")
-               (:file "src/parse-macros")))
+               (:file "src/parse-macros")
+               (:file "src/parsers")))
 
 (asdf:defsystem #:text-parse-tests
   :description "Text Parse Tests"

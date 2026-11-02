@@ -7,4 +7,22 @@
           do (setf (char new-string i) (char str i))
           finally (setf (char new-string size) c))
     new-string))
+
+(defun str->number (accum buffer start end)
+  ;; (loop with accum = 0
+  ;;       with first = 1
+  ;;       with last = (1- end)
+  ;;       with tens = 1
+  ;;       for i from last downto start
+  ;;       do (setf accum (let ((d (digit-char-p (char buffer i))))
+  ;;                        (if (not d)
+  ;;                            (return)
+  ;;                            (prog1 (+ accum (* tens d))
+  ;;                              (setf tens (* 10 tens))))))
+  ;;       finally (return-from str->number accum))
+
+  (read-from-string buffer nil nil :start start :end end))
+
   
+                               
+                 

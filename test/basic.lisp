@@ -5,27 +5,25 @@
 
 (in-package :text-parse-basic)
 
+(defun extract-string (accum buffer start end)
+  (subseq buffer start end))
+
 (define-string-parser json-string-parser
   (getc)
-  (putc-until ((#\" nil)) subseq #\\ #.*json-escape-mapping*))
+  (putc-until ((#\" nil)) #\\ #.*json-escape-mapping*)
+  (handle-data-event extract-string))
 
 (define-string-parser single-quoted-string-parser
   (getc)
-  (putc-until ((#\' nil)) subseq nil nil))
+  (putc-until ((#\' nil)))
+  (handle-data-event extract-string))
 
-(define-string-parser unix-ld-parser
-  (let ((accum nil))
-    (loop while (not (eof-p))
-          do (push (putc-until #.*unix-eol* subseq) accum)
-             (reset)
-          finally (return (reverse accum)))))
+(defun accum-list (accum buffer start end)
+  (push (subseq buffer start end) accum))
 
-(define-string-parser standard-ld-parser
-  (let ((accum nil))
-    (loop while (not (eof-p))
-          do (push (putc-until #.*standard-eol* subseq) accum)
-             (reset)
-          finally (return (reverse accum)))))
+(define-line-parser unix-line-parser :markers #.*unix-eol* :eol accum-list :finish reverse)
+
+(define-line-parser standard-line-parser :markers #.*standard-eol* :eol accum-list :finish reverse)
 
 (def-suite basic-tests)
 (in-suite basic-tests)
@@ -38,12 +36,19 @@
   (is (string= "abcdef\\n\\u007e\\f\\r"
                (single-quoted-string-parser "'abcdef\\n\\u007e\\f\\r'"))))
 
-(test parse-unix-lines
-  (is (equalp (list "abc" "def")
-              (unix-ld-parser (concatenate 'string "abc" '(#\Newline) "def")))))
-
 (test parse-standard-lines
   (let ((eol '(#\Return #\Newline)))
     (is (equalp (list "ab" "cd" "ef" "gh")
-                (standard-ld-parser (concatenate 'string "ab" eol "cd" eol "ef" eol "gh"))))))
-              
+                (standard-line-parser (concatenate 'string "ab" eol "cd" eol "ef" eol "gh") nil)))))
+
+(test parse-unix-lines
+  (is (equalp (list "abc" "def")
+              (unix-line-parser (concatenate 'string "abc" '(#\Newline) "def") nil))))              
+
+(test test-str->number
+  (is (equal 123 (tp::str->number nil "123" 0 3)))
+  (is (equal 123 (tp::str->number nil "+123" 0 4)))
+  (is (equal -123 (tp::str->number nil "-123" 0 4)))
+  (is (equal 123.87 (tp::str->number nil "123.87" 0 6)))
+  (is (equal 123.87e10 (tp::str->number nil "123.87e10" 0 9))))
+      
