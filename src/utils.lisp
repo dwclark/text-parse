@@ -23,6 +23,13 @@
 
   (read-from-string buffer nil nil :start start :end end))
 
-  
-                               
-                 
+(defun stops->cases (stops &optional ret)
+  (loop for stop in stops
+        collecting (if (characterp stop)
+                       `(,stop ,(if ret ret nil))
+                       `(,(car stop) (loop for consumed in ',(cdr stop)
+                                           do (if (eql (peekc) consumed)
+                                                  (getc))
+                                           finally (return ,(if ret ret nil)))))))
+                                               
+                             

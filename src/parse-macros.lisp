@@ -15,11 +15,11 @@
   `(code-char (+ ,@(loop for i from (1- num-digits) downto 0
                          collecting `(* ,(ash 1 (* i 4)) (get-next-hex))))))
 
-(defmacro putc-until (stop &optional escape mappings)
+(defmacro putc-until (stops &optional escape mappings)
   (with-unique-names (buffer buffer-start buffer-end)
     `(loop while (and (getc)
                       (case current
-                        ,@stop
+                        ,@(stops->cases `,stops)
                         ,(if escape
                              `(,escape (if (getc)
                                            (putc (ecase current ,@mappings))

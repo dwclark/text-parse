@@ -51,4 +51,16 @@
   (is (equal -123 (tp::str->number nil "-123" 0 4)))
   (is (equal 123.87 (tp::str->number nil "123.87" 0 6)))
   (is (equal 123.87e10 (tp::str->number nil "123.87e10" 0 9))))
-      
+
+(defun got-field (accum buffer start end)
+  (format t "Field: ~A " (subseq buffer start end)))
+
+(defun got-line (accum)
+  (format t "End line~&"))
+  
+(define-csv-parser unix-str-csv :field got-field :line got-line)
+
+(test test-unix-str-csv
+  (let ((lines (concatenate 'string "1,2,3,4" '(#\Newline) "5,6,7,8")))
+    (unix-str-csv lines nil)))
+  
