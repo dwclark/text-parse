@@ -10,20 +10,25 @@
               (handle-data-event ,eol)
            finally (handle-event ,finish))))
 
-;; TODO: fix this to supply a unique name for flushed-line
+;; TODO: fix this to supply a unique name for last-event
 (defmacro define-csv-parser (name &key (field-delimiter #\,) (quote-char #\")
                                   (line-delimiter '#.*unix-eol*) (field 'empty-handler)
                                   (line 'empty-handler) (finish 'empty-handler))
   `(define-string-parser ,name
-     (loop with flushed-line = t
+     (loop with last-event = nil
            while (not (eof-p))
            do (getc)
-              (setf flushed-line nil)
               (case current
                 (,field-delimiter
-                 (handle-data-event ,field))
+                 (handle-data-event ,field)
+                 (setf last-event :field))
 
-                ,@(stops->cases `,line-delimiter `(progn (handle-data-event ,field) (handle-event ,line) (setf flushed-line t)))
+                ,@(stops->cases
+                   `,line-delimiter
+                   `(progn
+                      (handle-data-event ,field)
+                      (handle-event ,line)
+                      (setf last-event :line)))
                 
                 ,(if quote-char
                      `(,quote-char (loop while (and (not (eof-p)) (getc))
@@ -35,7 +40,7 @@
                                                                (return)))
                                               (otherwise (putc current))))))
                 (otherwise (putc current)))
-           finally (if (not flushed-line)
+           finally (if (not (eq last-event :line))
                        (progn
                          (handle-data-event ,field)
                          (handle-event ,line))))))
