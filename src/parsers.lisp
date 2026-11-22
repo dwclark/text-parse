@@ -7,9 +7,7 @@
              ,@body
              context))))
 
-;; TODO: convert to key based, set defaults for eol and sentinel
-;; Do the same for define-csv-parser
-(defmacro define-line-parser (name buffer no-buffer eol sentinel)
+(defmacro define-line-parser (name buffer no-buffer &key (eol ''(#\Linefeed (#\Return :? #\Linefeed))) (sentinel #\0))
   `(define-parser-function ,name
      (define-input-string input ,sentinel
        (define-output-buffer context ,eol ,sentinel
@@ -22,6 +20,20 @@
                 (handle-no-buffer ,no-buffer :eof)
                 (return))
           (otherwise (putc current) (getc)))))))
+
+#|(defmacro key-line-parser (name &key buffer no-buffer (eol ''(#\Linefeed (#\Return :? #\Linefeed))) (sentinel #\0))
+  `(define-parser-function ,name
+     (define-input-string input ,sentinel
+       (define-output-buffer context ,eol ,sentinel
+         (getc)
+         (handle-region
+          (:eol (handle-buffer ,buffer :eol)
+                (getc))
+          (:eof (if (data-p)
+                    (handle-buffer ,buffer :eol))
+                (handle-no-buffer ,no-buffer :eof)
+                (return))
+          (otherwise (putc current) (getc)))))))|#
 
 (defmacro define-csv-parser (name buffer no-buffer eol sentinel
                              &key (sep-char #\,) (quote-char #\"))

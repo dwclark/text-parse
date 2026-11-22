@@ -1,5 +1,14 @@
 (in-package :text-parse)
 
+(defparameter *universal-newlines*
+  '(#\Linefeed (#\Return :? #\Linefeed) #\Vt #\Page #\Fs #\Gs #\Rs #\Next-Line #\LINE_SEPARATOR #\PARAGRAPH_SEPARATOR))
+
+(defparameter *universal-sentinel* #xFFFF)
+
+(defparameter *standard-eol* '(#\Newline (#\Return :? #\Newline)))
+    
+(defparameter *unix-eol* '(#\Newline))
+
 ;; This is fine since it defines all of the returns
 (defparameter *json-escape-mapping*
   '((#\" #\")
@@ -11,14 +20,3 @@
     (#\r #\Return)
     (#\/ #\/)
     (#\u (hex->char 4))))
-
-(defparameter *standard-csv-escape-mapping*
-  '((#\" #\" #\")))
-
-(defparameter *json-whitespace*
-  '(#\Space #\Tab #\Newline #\Return))
-
-(defparameter *standard-eol* '(#\Newline (#\Return :? #\Newline)))
-    
-(defparameter *unix-eol* '(#\Newline))
-

@@ -39,12 +39,13 @@
                 (getc ()
                   (if (eof-p)
                       (setf current ,sentinel)
-                      (setf current (char ,input (1- (incf ,pos))))))
+                      (prog1 (setf current (char ,input ,pos))
+                        (incf ,pos))))
        
                 (peekc ()
-                  (if (<= (1+ ,pos) ,size)
-                      ,sentinel
-                      (char ,input (1+ ,pos)))))
+                  (if (not (eof-p))
+                      (char ,input ,pos)
+                      ,sentinel)))
 
          (macrolet ((pass-n-chars (num function-symbol)
                       `(,function-symbol ,@(loop for i from 0 below `,num
