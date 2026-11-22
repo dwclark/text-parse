@@ -1,49 +1,59 @@
 (in-package :text-parse)
 
-(defmacro empty-handler (context &optional buffer start end)
-  'nil)
+(defmacro define-parser-function (name &body body)
+  (let ((func-name (symbol-name name)))
+    `(setf (symbol-function (intern ,func-name))
+	       (lambda (input context)
+             ,@body
+             context))))
 
-(defmacro define-line-parser (name &key markers (eol 'empty-handler) (finish 'empty-handler))
-  `(define-string-parser ,name
-     (loop while (not (eof-p))
-           do (putc-until ,markers)
-              (handle-data-event ,eol)
-           finally (handle-event ,finish))))
+;; TODO: convert to key based, set defaults for eol and sentinel
+;; Do the same for define-csv-parser
+(defmacro define-line-parser (name buffer no-buffer eol sentinel)
+  `(define-parser-function ,name
+     (define-input-string input ,sentinel
+       (define-output-buffer context ,eol ,sentinel
+         (getc)
+         (handle-region
+          (:eol (handle-buffer ,buffer :eol)
+                (getc))
+          (:eof (if (data-p)
+                    (handle-buffer ,buffer :eol))
+                (handle-no-buffer ,no-buffer :eof)
+                (return))
+          (otherwise (putc current) (getc)))))))
 
-(defmacro define-csv-parser (name &key (field-delimiter #\,) (quote-char #\")
-                                    (line-delimiter '#.*unix-eol*) (field 'empty-handler)
-                                    (line 'empty-handler) (finish 'empty-handler))
-  (with-unique-names (last-event)
-    `(define-string-parser ,name
-       (loop with ,last-event = nil
-             while (not (eof-p))
-             do (getc)
-                (case current
-                  (,field-delimiter
-                   (handle-data-event ,field)
-                   (setf ,last-event :field))
+(defmacro define-csv-parser (name buffer no-buffer eol sentinel
+                             &key (sep-char #\,) (quote-char #\"))
+  `(define-parser-function ,name
+     (define-input-string input ,sentinel
+       (define-output-buffer context ,eol ,sentinel
+         (let ((needs-row nil))
+           (flet ((advance ()
+                    (getc)
+                    (setf needs-row t))
                   
-                  ,@(stops->cases
-                     `,line-delimiter
-                     `(progn
-                        (handle-data-event ,field)
-                        (handle-event ,line)
-                        (setf ,last-event :line)))
-                  
-                  ,(if quote-char
-                       `(,quote-char (loop while (and (not (eof-p)) (getc))
-                                           do (case current
-                                                (,quote-char (if (eql ,quote-char (peekc))
-                                                                 (progn
-                                                                   (getc)
-                                                                   (putc ,quote-char))
-                                                                 (return)))
-                                                (otherwise (putc current))))))
-                  (otherwise (putc current)))
-             finally (if (not (eq ,last-event :line))
-                         (progn
-                           (handle-data-event ,field)
-                           (handle-event ,line)))
-                     (handle-event ,finish)))))
-              
-                 
+                  (handle-row ()
+                    (handle-buffer ,buffer :field)
+                    (handle-no-buffer :row)
+                    (getc)
+                    (setf needs-row nil)))
+             (advance)
+             (handle-region
+              (,sep-char (handle-buffer ,buffer :field)
+                         (advance))
+              (,quote-char (advance)
+                           (handle-region
+                            (,quote-char (advance)
+                                         (if (char= ,quote-char current)
+                                             (progn
+                                               (putc ,quote-char)
+                                               (advance))
+                                             (return)))
+                            (:eof (error "unexpected eof"))
+                            (otherwise (putc current) (advance))))
+              (:eol (handle-row))
+              (:eof (handle-row)
+                    (handle-no-buffer ,no-buffer :eof)
+                    (return))
+              (otherwise (putc current) (advance)))))))))

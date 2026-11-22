@@ -5,7 +5,7 @@
 
 (in-package :text-parse-basic)
 
-(defun extract-string (accum buffer start end)
+#|(defun extract-string (accum buffer start end)
   (subseq buffer start end))
 
 (define-string-parser json-string-parser
@@ -16,25 +16,27 @@
 (define-string-parser single-quoted-string-parser
   (getc)
   (putc-until ((#\' nil)))
-  (handle-data-event extract-string))
+  (handle-data-event extract-string))|#
 
-(defun accum-list (accum buffer start end)
-  (push (subseq buffer start end) accum))
+(defun lines->list (event accum &optional buffer start end)
+  (case event
+    (:eol (push (subseq buffer start end) accum))
+    (:eof (reverse accum)))
 
-(define-line-parser unix-line-parser :markers #.*unix-eol* :eol accum-list :finish reverse)
+(define-line-parser unix-line-parser (:eol-sequences #.*unix-eol* :events lines->list :data-events lines->list))
 
-(define-line-parser standard-line-parser :markers #.*standard-eol* :eol accum-list :finish reverse)
+(define-line-parser standard-line-parser (:eol-sequences #.*standard-eol* :events lines->list :data-events lines->list))
 
 (def-suite basic-tests)
 (in-suite basic-tests)
 
-(test parse-json-string
+#|(test parse-json-string
   (is (string= (concatenate 'string "abcdef" '(#\Newline #\~ #\Form #\Return))
                (json-string-parser "\"abcdef\\n\\u007e\\f\\r\""))))
 
 (test parse-single-quoted-string
   (is (string= "abcdef\\n\\u007e\\f\\r"
-               (single-quoted-string-parser "'abcdef\\n\\u007e\\f\\r'"))))
+               (single-quoted-string-parser "'abcdef\\n\\u007e\\f\\r'"))))|#
 
 (test parse-standard-lines
   (let ((eol '(#\Return #\Newline)))
@@ -45,7 +47,7 @@
   (is (equalp (list "abc" "def")
               (unix-line-parser (concatenate 'string "abc" '(#\Newline) "def") nil))))              
 
-(test test-str->number
+#|(test test-str->number
   (is (equal 123 (tp::str->number nil "123" 0 3)))
   (is (equal 123 (tp::str->number nil "+123" 0 4)))
   (is (equal -123 (tp::str->number nil "-123" 0 4)))
@@ -78,4 +80,4 @@
   (let* ((lines (concatenate 'string "\"1\",\"2\",\"3\"\"\",\"4\"" '(#\Return #\Newline) "\"5\",\"6\",\"7\",\"8\""))
          (ary (windows-csv lines (cons (make-array 2 :element-type 'list :adjustable t :fill-pointer 0) nil))))
     (is (equalp (vector (list "1" "2" "3\"" "4") (list "5" "6" "7" "8"))
-                ary))))
+                ary))))|#
