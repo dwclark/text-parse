@@ -55,3 +55,165 @@
   (is (equal *all*
              (universal->list *all-endings* nil))))
 
+(defun csv-data (context event buffer begin end)
+  (let ((cols (cdr context)))
+    (vector-push-extend (subseq buffer begin end) cols))
+  context)
+
+(defun csv-no-data (context event)
+  (let ((rows (car context))
+        (cols (cdr context)))
+    (ecase event
+      (:row
+       (vector-push-extend cols rows)
+       (setf (cdr context) (make-array 0 :element-type 'string :adjustable t :fill-pointer 0)))
+      (:eof nil))
+    context))
+
+(defun make-csv-context ()
+  (cons (make-array 0 :adjustable t :fill-pointer 0)
+        (make-array 0 :element-type 'string :adjustable t :fill-pointer 0)))
+
+(define-csv-parser standard-csv csv-data csv-no-data)
+(define-csv-parser weird-csv csv-data csv-no-data :sep-char #\~ :quote-char #\')
+
+(test test-standard-csv
+  (let* ((data "1,2,3
+4,5,6
+7,8,9")
+         (quoted-data "\"1\",\"2\",\"3\"
+\"4\",\"5\",\"6\"
+\"7\",\"8\",\"9\"")
+         (lots-of-quotes "\"on\"\"e\",\"tw\"\"o\",\"thre\"\"e\""))
+         
+    
+    (is (equalp (vector (vector "1" "2" "3") (vector "4" "5" "6") (vector "7" "8" "9"))
+                (car (standard-csv data (make-csv-context)))))
+    (is (equalp (vector (vector "1" "2" "3") (vector "4" "5" "6") (vector "7" "8" "9"))
+                (car (standard-csv quoted-data (make-csv-context)))))
+    (is (equalp (vector (vector "on\"e" "tw\"o" "thre\"e"))
+                (car (standard-csv lots-of-quotes (make-csv-context)))))
+    ))
+
+(test test-weird-csv
+  (let* ((data "1~2~3
+'4'~'5'~'6'"))
+    (is (equalp (vector (vector "1" "2" "3") (vector "4" "5" "6"))
+                (car (weird-csv data (make-csv-context)))))))
+
+(defun make-properties-context ()
+  (cons (make-hash-table :test 'equal) ""))
+  
+(defun properties-data (context event buffer begin end)
+  (let ((hash-table (car context)))
+    (ecase event
+      (:key (setf (cdr context) (subseq buffer begin end)))
+      (:value
+       (setf (gethash (cdr context) hash-table) (subseq buffer begin end))
+       (setf (cdr context) ""))))
+  context)
+
+(defun properties-no-data (context event)
+  (ecase event
+    (:eol context)
+    (:eof (car context))))
+       
+(define-properties-parser standard-properties properties-data properties-no-data)
+
+(test test-simplest-properties
+  (let* ((simplest "foo1=bar1
+
+foo2 bar2
+       
+foo3:bar3
+foo4 :=    bar4
+foo\\t\\n\\u004b:bar\\b
+foo5:    Happy \\
+         Birthday!
+helloInJapanese = こんにちは")
+                   
+         (expected (list (cons "foo1" "bar1")
+                         (cons "foo2" "bar2")
+                         (cons "foo3" "bar3")
+                         (cons "foo4" "bar4")
+                         (cons (format nil "foo~c~c~c" #\Tab #\Newline #\K) (format nil "barb"))
+                         (cons "foo5" "Happy Birthday!")
+                         (cons "helloInJapanese" "こんにちは")))
+         (processed (standard-properties simplest (make-properties-context))))
+                                        
+
+    (is (length expected) (hash-table-size processed))
+    (loop for (e-key . e-value) in expected
+          do (is (equal e-value (gethash e-key processed))))))
+
+(test test-sample-wiki
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
+         (data (uiop:read-file-string path))
+         (processed (standard-properties data (make-properties-context))))
+    (is (= 16 (hash-table-count processed)))
+    (is (equal "https://en.wikipedia.org/" (gethash "website" processed)))
+    (is (equal "English" (gethash "language" processed)))
+    (is (equal "" (gethash "empty" processed)))
+    (is (equal ".properties files" (gethash "topic" processed)))
+    (is (equal "hello" (gethash "hello" processed)))
+    (is (equal ".properties files" (gethash "topic" processed)))
+    (is (equal " <-This space is not ignored." (gethash "whitespaceStart" processed)))
+    (is (equal "second" (gethash "duplicateKey" processed)))
+    (is (equal "This is the value for the key \"delimiterCharacters:= \"" (gethash "delimiterCharacters:= " processed)))
+    (is (equal "This line continues" (gethash "multiline" processed)))
+    (is (equal "c:\\wiki\\templates" (gethash "path" processed)))
+    (is (equal "This is line one and\\# This is line two" (gethash "oddKey" processed)))
+    (is (equal "Welcome to Wikipedia!" (gethash "welcome" processed)))
+    (is (equal (format nil "This is a newline~c and a carriage return~c and a tab~c." #\Newline #\Return #\Tab)
+               (gethash "valueWithEscapes" processed)))
+    (is (equal "こんにちは" (gethash "helloInJapanese" processed)))
+    (is (equal "こんにちは" (gethash "encodedHelloInJapanese" processed)))))
+
+
+(declaim (optimize (debug 0) (safety 1) (speed 3))
+         (inline optimized-data optimized-no-data no-op-data no-op-no-data))
+
+(defun optimized-data (context event buffer begin end)
+  (let ((hash-table (car context)))
+    (ecase event
+      (:key (setf (cdr context) (subseq buffer begin end)))
+      (:value
+       (setf (gethash (cdr context) hash-table) (subseq buffer begin end))
+       (setf (cdr context) ""))))
+  context)
+
+(defun optimized-no-data (context event)
+  (ecase event
+    (:eol context)
+    (:eof (car context))))
+
+(define-properties-parser optimized-properties optimized-data optimized-no-data)
+
+(test test-optimized-speed
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
+         (data (uiop:read-file-string path))
+         (processed (optimized-properties data (make-properties-context)))
+         (times 100000)
+         (total (coerce (/ (* times 3014) (* 1024 1024)) 'double-float)))
+    (time
+     (dotimes (count times)
+       (let ((processed (optimized-properties data (make-properties-context))))
+         (if (not (= 16 (hash-table-count processed)))
+             (error "not correct parse")))))
+    (format t "Total parsed: ~A MB~%" total)))
+
+
+(defun no-op-data (context event buffer begin end) context)
+(defun no-op-no-data (context event) context)
+(define-properties-parser no-op-properties no-op-data no-op-no-data)
+
+(test test-no-op-speed
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
+         (data (uiop:read-file-string path))
+         (times 100000)
+         (total (coerce (/ (* times 3014) (* 1024 1024)) 'double-float)))
+    (dotimes (count times)
+      (no-op-properties data nil))
+    (format t "Total parsed: ~A~%" total)))
+  
+

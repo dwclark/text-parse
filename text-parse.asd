@@ -11,7 +11,7 @@
                (:file "src/base-macros")
                (:file "src/parsers")))
 
-(asdf:defsystem #:text-parse-test
+(asdf:defsystem #:text-parse/test
   :description "Text Parse Tests"
   :author "David Clark <daveloper9000@gmail.com>"
   :license  "Apache 2"

@@ -1,8 +1,15 @@
 (in-package :text-parse)
 
+(declaim (inline 4-digit-unicode))
+(defun 4-digit-unicode (c1 c2 c3 c4)
+  (code-char (+ (* #x1000 (digit-char-p c1 16))
+                (* #x100 (digit-char-p c2 16))
+                (* #x10 (digit-char-p c3 16))
+                (digit-char-p c4 16))))
+
 (defun grow-string (str by c)
-  (let ((size (array-dimension str 0))
-        (new-string (make-string (+ size by))))
+  (let* ((size (array-dimension str 0))
+         (new-string (make-string (+ size by))))
     (loop for i from 0 below size
           do (setf (char new-string i) (char str i))
           finally (setf (char new-string size) c))
@@ -28,7 +35,7 @@
               
 
 (defun translate-case (key actions eol sentinel)
-  (cond ((characterp key)
+  (cond ((or (characterp key) (consp key))
          `((,key ,@actions)))
 
         ((and (symbolp key) (eq :eof key))
@@ -48,5 +55,9 @@
         appending (translate-case key actions eol sentinel)))
 
 (defun handle-region->loop (body-list eol sentinel)
-  `(loop do (case current
-              ,@(translate-cases body-list eol sentinel))))
+  (if (symbolp (first body-list))
+      `(loop named ,(first body-list)
+             do (case current
+                  ,@(translate-cases (rest body-list) eol sentinel)))    
+      `(loop do (case current
+                  ,@(translate-cases body-list eol sentinel)))))
