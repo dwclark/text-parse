@@ -1,9 +1,5 @@
 (in-package :text-parse)
 
-;; simplest solution: define handle-region as macrolet so that can share lexical environment
-;; pass characteristics to both define-output-buffer and define-input-buffer, now separate handle region not needed
-;; probably should change name of define-output-buffer as it no longer will just define the output buffer
-
 ;;need to export putc data-p handle-data-event handle-event
 (defmacro define-output-buffer (context-symbol eol sentinel &body spec)
   (with-unique-names (size buffer pos)

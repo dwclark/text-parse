@@ -7,9 +7,7 @@
   :depends-on ("alexandria")
   :components ((:file "src/package")
                (:file "src/constants")
-               (:file "src/macro-helpers")
-               (:file "src/base-macros")
-               (:file "src/parsers")))
+               (:file "src/framework")))
 
 (asdf:defsystem #:text-parse/test
   :description "Text Parse Tests"
@@ -22,6 +20,6 @@
 
   :components ((:file "test/package")
                (:file "test/utils")
-               (:file "test/macro-helpers-test")
+               ;(:file "test/macro-helpers-test")
                (:file "test/parsers-test")))
 

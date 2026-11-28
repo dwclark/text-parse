@@ -1,0 +1,62 @@
+(in-package :text-parse)
+
+(defun grow-string (str by c)
+  (format t "in grow-string~%")
+  (let* ((size (array-dimension str 0))
+         (new-string (make-string (+ size by))))
+    (loop for i from 0 below size
+          do (setf (char new-string i) (char str i))
+          finally (setf (char new-string size) c))
+    new-string))
+
+(defun multiple-char-match (list-chars)
+  `(or ,@(loop for c in list-chars
+               collecting `(char= ,c current))))
+
+(defun eol-test (e)
+  (if (characterp e)
+      `(char= ,e current)
+      `(and (char= ,(car e) current) (if (char= ,(cadr e) next)
+                                         (move)
+                                         t))))
+
+(defun eol->cond-clause (eol execute-clauses)
+  (if (= 1 (length eol))
+      `((char= ,(car eol) current) ,@execute-clauses)
+      `((or ,@(loop for e in eol
+                    collecting (eol-test e)))
+        ,@execute-clauses)))
+
+(defun clause->cond-clause (clause eol)
+  (let ((f-element (car clause)))
+    (cond ((characterp f-element)
+           `((char= ,f-element current)
+             ,@(rest clause)))
+          
+          ((and (consp f-element) (characterp (car f-element)))
+           `(,(multiple-char-match f-element)
+             ,@(rest clause)))
+
+          ((and (symbolp f-element) (eq 't f-element))
+           `(t ,@(rest clause)))
+
+          ((and (symbolp f-element) (eq :eol f-element))
+           (eol->cond-clause eol (rest clause))))))
+
+(defun extract-eof (clauses)
+  (if clauses
+      `(finally (if (not more?) (progn ,@(cdar clauses) (return-now))))
+      nil))
+
+(defun parse-region->loop (body-list eol)
+  (flet ((eof-p (c)
+           (eq (car c) :eof)))
+    (let* ((the-name (if (symbolp (car body-list)) (car body-list) nil))
+           (the-body (if the-name (cdr body-list) body-list))
+           (cond-clauses (remove-if #'eof-p the-body))
+           (eof-clause (remove-if-not #'eof-p the-body)))
+      
+    `(loop ,@(if the-name `(named ,the-name) nil)
+           while more?
+           do (cond ,@(mapcar (rcurry #'clause->cond-clause eol) cond-clauses))
+           ,@(extract-eof eof-clause)))))

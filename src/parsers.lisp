@@ -142,3 +142,15 @@
 
                                           (otherwise (putc current) (getc)))))
            context)))))
+
+(defun simple-line-counter (input)
+  (declare (optimize (speed 3) (safety 1) (debug 1))
+           (type simple-string input))
+  (loop with size of-type fixnum = (array-dimension input 0)
+        with num-lines of-type fixnum = 0
+        with i of-type fixnum = 0
+        while (< i size)
+        do (if (char= #\Newline (schar input i))
+               (incf num-lines))
+           (incf i)
+        finally (return num-lines)))

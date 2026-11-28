@@ -3,7 +3,7 @@
 (defparameter *universal-newlines*
   '(#\Linefeed (#\Return :? #\Linefeed) #\Vt #\Page #\Fs #\Gs #\Rs #\Next-Line #\LINE_SEPARATOR #\PARAGRAPH_SEPARATOR))
 
-(defparameter *universal-sentinel* #xFFFF)
+(defparameter *universal-sentinel* (code-char #xFFFF))
 
 (defparameter *standard-eol* '(#\Newline (#\Return :? #\Newline)))
     

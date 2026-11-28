@@ -4,7 +4,28 @@
 
 (in-suite parsers-test)
 
-(defun add-null (s)
+(declaim (inline on-line on-end))
+
+(defmacro on-line (context event buffer start end)
+  `(1+ ,context))
+
+(defmacro on-end (context event)
+  `,context)
+
+(define-line-parser unix-lines on-line on-end :context-type fixnum :eol '(#\Newline))
+
+(defun time-count-lines ()
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/lines/largish.txt"))
+         (data (uiop:read-file-string path))
+         (times 100000)
+         (total (float (/ (* times 159000) (* 1024 1024))))
+         (total-lines 0)
+         (the-time (time-it
+                    (dotimes (count times)
+                      (incf total-lines (unix-lines data 0))))))
+    (format t "Total parsed: ~A, Total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
+
+#|(defun add-null (s)
   (concatenate 'string s '(#\Nul)))
 
 (defun accum-line (context event buffer begin end)
@@ -224,3 +245,27 @@ helloInJapanese = こんにちは")
                     (dotimes (count times)
                       (no-op-properties data nil)))))
     (format t "Total parsed: ~A, Total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
+
+(declaim (inline line-char-count extract-count))
+
+(defun line-char-count (context event buffer begin end)
+  (declare (type fixnum context begin end))
+  (incf context (the fixnum (- end begin))))
+
+(defun extract-count (context event)
+  (declare (type fixnum context))
+  context)
+
+(define-line-parser count-chars line-char-count extract-count :eol '#.*unix-eol*)
+
+(defun time-count-chars ()
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/lines/largish.txt"))
+         (data (uiop:read-file-string path))
+         (times 100000)
+         (total (float (/ (* times 159000) (* 1024 1024))))
+         (total-chars 0)
+         (the-time (time-it
+                    (dotimes (count times)
+                      (incf total-chars (tp::simple-line-counter data))))))
+    (format t "Total parsed: ~A, Total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
+|#

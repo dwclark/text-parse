@@ -10,4 +10,17 @@ There's something weird going on. When comparing actual characters, sbcl smokes 
 
 OK, so when I inline the small functions in the base-macros, I do get really fast execution time. However, the amount of time it takes to go through the properties files and do nothing is about the same amount of time it takes for java to parse the properties into a properties file. This suggests that a lot of the time spent parsing is due to lisp doing things like string allocation and hash table management much more slowly than does java.
 
+I found a second example. Iterating chars and counting lines should be as fast or faster in lisp as in java. I have demos proving this.
 
+What could be causing the huge differences I am seeing in run times. What are the generic lisp functions doing or not doing?
+
+1. Not declaring optimizations directly inside function
+2. Too many putc/getc
+3. Too many comparisions with sentinel values
+4. Assuming case constructions. Order is more important and chars are too sparse for case to optimize.
+5. In general too many comparisons, not enough linear/predictable behavior.
+
+OK, it looks like copying the data to the buffer for output is _really_ slow. I neglected to add copying in the java code. Doing those copies added a lot of time and made it much more similar to common lisp
+
+1. making the copy unconditional brings the speed to within 25% of java
+2. Making the test operation /= instead of < makes it a bit faster
