@@ -2,6 +2,7 @@
 
 (declaim (inline 4-digit-unicode))
 (defun 4-digit-unicode (c1 c2 c3 c4)
+  (declare (type character c1 c2 c3 c4))
   (code-char (+ (* #x1000 (digit-char-p c1 16))
                 (* #x100 (digit-char-p c2 16))
                 (* #x10 (digit-char-p c3 16))

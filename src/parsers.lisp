@@ -57,6 +57,8 @@
                     (return))
               (otherwise (putc current) (advance)))))))))
 
+;; Whelp! It looks like sbcl isn't optimizing all of the case statements
+;; Although I'm pretty happy with how the code looks, it's not optimizable
 (defmacro define-properties-parser (name buffer no-buffer
                                     &key (sentinel #\Nul))
   `(define-parser-function ,name

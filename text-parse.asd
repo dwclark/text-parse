@@ -21,6 +21,7 @@
   :depends-on ("text-parse" "fiveam" "alexandria" "uiop")
 
   :components ((:file "test/package")
+               (:file "test/utils")
                (:file "test/macro-helpers-test")
                (:file "test/parsers-test")))
 

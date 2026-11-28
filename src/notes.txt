@@ -1,0 +1,13 @@
+It looks like I have learned how to make decent macros. Unfortunately they are dog slow. I realized I have neglected to try and figure out what makes things fast and what makes things slow before attempting to make them generic. I guess I have learned the importance of the following steps:
+
+1. Make things work
+2. Make things fast
+3. Make things generic
+
+I barely did 1 and then skipped to 3.
+
+There's something weird going on. When comparing actual characters, sbcl smokes java (not groovy!). See iterate-chars in utils vs IterateChars.java (6.6 seconds vs 12.4 seconds).
+
+OK, so when I inline the small functions in the base-macros, I do get really fast execution time. However, the amount of time it takes to go through the properties files and do nothing is about the same amount of time it takes for java to parse the properties into a properties file. This suggests that a lot of the time spent parsing is due to lisp doing things like string allocation and hash table management much more slowly than does java.
+
+

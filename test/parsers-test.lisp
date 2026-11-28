@@ -174,46 +174,53 @@ helloInJapanese = こんにちは")
          (inline optimized-data optimized-no-data no-op-data no-op-no-data))
 
 (defun optimized-data (context event buffer begin end)
-  (let ((hash-table (car context)))
+  (declare (type cons context)
+           (type symbol event)
+           (type simple-string buffer)
+           (type fixnum begin end))
+  (let ((table (car context)))
+    (declare (type table hash-table))
     (ecase event
       (:key (setf (cdr context) (subseq buffer begin end)))
       (:value
-       (setf (gethash (cdr context) hash-table) (subseq buffer begin end))
+       (setf (gethash (cdr context) table) (subseq buffer begin end))
        (setf (cdr context) ""))))
   context)
 
 (defun optimized-no-data (context event)
+  (declare (type cons context)
+           (type symbol event))
+  
   (ecase event
     (:eol context)
     (:eof (car context))))
 
 (define-properties-parser optimized-properties optimized-data optimized-no-data)
 
-(test test-optimized-speed
-  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
+(defun time-optimized-speed ()
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/mostly-comments.properties"))
          (data (uiop:read-file-string path))
          (processed (optimized-properties data (make-properties-context)))
          (times 100000)
-         (total (coerce (/ (* times 3014) (* 1024 1024)) 'double-float)))
-    (time
-     (dotimes (count times)
-       (let ((processed (optimized-properties data (make-properties-context))))
-         (if (not (= 16 (hash-table-count processed)))
-             (error "not correct parse")))))
-    (format t "Total parsed: ~A MB~%" total)))
+         (total (float (/ (* times 117987) (* 1024 1024))))
+         (the-time (time-it
+                    (dotimes (count times)
+                      (let ((processed (optimized-properties data (make-properties-context))))
+                        (if (not (= 1 (hash-table-count processed)))
+                            (error "not correct parse")))))))
+    (format t "Total parsed: ~A MB, total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
 
 
 (defun no-op-data (context event buffer begin end) context)
 (defun no-op-no-data (context event) context)
 (define-properties-parser no-op-properties no-op-data no-op-no-data)
 
-(test test-no-op-speed
+(defun time-no-op-speed ()
   (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
          (data (uiop:read-file-string path))
          (times 100000)
-         (total (coerce (/ (* times 3014) (* 1024 1024)) 'double-float)))
-    (dotimes (count times)
-      (no-op-properties data nil))
-    (format t "Total parsed: ~A~%" total)))
-  
-
+         (total (float (/ (* times 3014) (* 1024 1024))))
+         (the-time (time-it
+                    (dotimes (count times)
+                      (no-op-properties data nil)))))
+    (format t "Total parsed: ~A, Total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
