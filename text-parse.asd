@@ -7,6 +7,7 @@
   :depends-on ("alexandria")
   :components ((:file "src/package")
                (:file "src/constants")
+               (:file "src/utils")
                (:file "src/framework")))
 
 (asdf:defsystem #:text-parse/test

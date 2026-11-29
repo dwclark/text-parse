@@ -24,3 +24,13 @@ OK, it looks like copying the data to the buffer for output is _really_ slow. I 
 
 1. making the copy unconditional brings the speed to within 25% of java
 2. Making the test operation /= instead of < makes it a bit faster
+
+More work, it's definitely the string character copies that are slower. When the string types are declared, along with the underlying character type, the speed gets much closer. The key is making sure the input and output types are the same so that copies can happen without checking the underlying character types.
+
+Possible further speedups:
+
+1. multiple schar operations on current. May be faster to copy to a local current variable instead of having current be a symbol-macrolet. However, it may not be any faster.
+
+2. range operations instead of one character at a time. For the vast majority of cases would result in zero copy operations. However, this may be difficult as the output and input are completely independent at this time. Range operations would have to be defined on the input, but would have to be handled on the output. Although the output is defined after the input, so technically the input can be known by the output. The other hard part would be mixed operations. For example, an escaped string inside a range operation. Would need to have and intermediate range macro that does range only operations.
+
+For 2 I could design a range/rope/string-fragments struct that would mediate between fast range operations and bulk buffer copies.

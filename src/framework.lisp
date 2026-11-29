@@ -14,18 +14,20 @@
 
 (defmacro define-parser-output (context eol &body spec)
   (with-unique-names (size buffer pos)
-    `(let* ((,size 512)
-            (,buffer (make-string ,size))
+    `(let* ((,buffer (make-array 512 :element-type 'character))
+            (,size (array-dimension ,buffer 0))
             (,pos 0))
        (declare (dynamic-extent ,size ,pos))
        (declare (type fixnum ,size ,pos)
-                (type simple-string ,buffer))
+                (type (simple-array character (*)) ,buffer))
 
        (macrolet ((to-buffer (c)
                     `(progn
                        (if (/= ,',pos ,',size)
                            (setf (schar ,',buffer ,',pos) ,c)
-                           (setf ,',buffer (grow-string ,',buffer ,',size ,c)))
+                           (progn
+                             (setf ,',buffer (grow-string ,',buffer ,',size ,c))
+                             (setf ,',size (array-dimension ,',buffer 0))))
                        (incf ,',pos)))
 
                   (data-in-buffer-p ()
@@ -49,7 +51,7 @@
            (,size (array-dimension ,input 0)))
        (declare (dynamic-extent ,pos ,size))
        (declare (type fixnum ,pos ,size)
-                (type simple-string ,input))
+                (type (simple-array character (*)) ,input))
        (symbol-macrolet ((more? (< ,pos ,size))
                          (current (schar ,input ,pos))
                          (next (if (< (1+ ,pos) ,size) (schar ,input (1+ ,pos)) nil)))
