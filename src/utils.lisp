@@ -15,18 +15,18 @@
 
 (defun multiple-char-match (list-chars)
   `(or ,@(loop for c in list-chars
-               collecting `(char= ,c current))))
+               collecting `(char= ,c loop-current))))
 
 (defun eol-test (e)
   (if (characterp e)
-      `(char= ,e current)
-      `(and (char= ,(car e) current) (if (char= ,(cadr e) next)
+      `(char= ,e loop-current)
+      `(and (char= ,(car e) loop-current) (if (char= ,(cadr e) next)
                                          (move)
                                          t))))
 
 (defun eol->cond-clause (eol execute-clauses)
   (if (= 1 (length eol))
-      `((char= ,(car eol) current) ,@execute-clauses)
+      `((char= ,(car eol) loop-current) ,@execute-clauses)
       `((or ,@(loop for e in eol
                     collecting (eol-test e)))
         ,@execute-clauses)))
@@ -34,7 +34,7 @@
 (defun clause->cond-clause (clause eol)
   (let ((f-element (car clause)))
     (cond ((characterp f-element)
-           `((char= ,f-element current)
+           `((char= ,f-element loop-current)
              ,@(rest clause)))
           
           ((and (consp f-element) (characterp (car f-element)))
@@ -62,7 +62,9 @@
       
     `(loop ,@(if the-name `(named ,the-name) nil)
            while more?
-           do (cond ,@(mapcar (rcurry #'clause->cond-clause eol) cond-clauses))
+           do (let ((loop-current current))
+                (declare (type character loop-current))
+                (cond ,@(mapcar (rcurry #'clause->cond-clause eol) cond-clauses)))
            ,@(extract-eof eof-clause)))))
 
 (defun grow-array (old)

@@ -70,5 +70,5 @@
          (parse-region top-level
                        (:eol (handle-buffer ,buffer :eol) (move))
                        (:eof (handle-no-buffer ,no-buffer :eof))
-                       (t (to-buffer current) (move)))))))
+                       (t (to-buffer loop-current) (move)))))))
 
