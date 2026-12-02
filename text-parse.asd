@@ -21,6 +21,6 @@
 
   :components ((:file "test/package")
                (:file "test/utils")
-               ;(:file "test/macro-helpers-test")
+               (:file "test/utils-test")
                (:file "test/parsers-test")))
 

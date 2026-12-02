@@ -6,3 +6,4 @@
 
 (def-suite macro-helpers-test)
 (def-suite parsers-test)
+(def-suite utils-test)
