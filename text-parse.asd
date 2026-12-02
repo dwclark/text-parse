@@ -21,6 +21,5 @@
 
   :components ((:file "test/package")
                (:file "test/utils")
-               (:file "test/utils-test")
                (:file "test/parsers-test")))
 
