@@ -4,7 +4,7 @@
   (let ((func-name (symbol-name name)))
     `(setf (symbol-function (intern ,func-name))
 	       (lambda (input context)
-             (declare (optimize (speed 3) (safety 1) (debug 1))
+             (declare (optimize (speed 0) (safety 3) (debug 3))
                       (type ,context-type context))
              (block ,name
                (flet ((return-now ()
@@ -59,7 +59,7 @@
                     (pass-n-chars (num function-symbol)
                       `(if (< (+ ,num ,',pos) ,',size)
                            (,function-symbol ,@(loop for i from 0 below `,num
-                                                     collecting `(schar ,',input (+ ,num ,',pos))))
+                                                     collecting `(schar ,',input (incf ,',pos))))
                            (error "input too short for ~A characters" ,num))))
            ,@spec)))))
                     
@@ -69,6 +69,126 @@
        (define-parser-output context ,eol
          (parse-region top-level
                        (:eol (handle-buffer ,buffer :eol) (move))
-                       (:eof (handle-no-buffer ,no-buffer :eof))
+                       (:eof (if (data-in-buffer-p)
+                                 (handle-buffer ,buffer :eol))
+                             (handle-no-buffer ,no-buffer :eof))
                        (t (to-buffer loop-current) (move)))))))
+
+(defmacro define-csv-parser (name buffer no-buffer
+                             &key (context-type 't) (sep-char #\,) (quote-char #\")
+                             (eol ''(#\Linefeed (#\Return #\Linefeed))))
+  `(define-parser-function ,name ,context-type
+     (define-parser-string input
+       (define-parser-output context ,eol
+         (let ((pending-data nil))
+           (declare (type boolean pending-data))
+           (parse-region top-level
+                         (,sep-char (setf pending-data t)
+                                    (handle-buffer ,buffer :field)
+                                    (move))
+                         (,quote-char (setf pending-data t)
+                                      (move)
+                                      (parse-region quoted-level
+                                                    (,quote-char (move)
+                                                                 (if (char= ,quote-char current)
+                                                                     (progn
+                                                                       (to-buffer ,quote-char)
+                                                                       (move))
+                                                                     (return-from quoted-level)))
+                                                    (:eof (error "unexpected eof"))
+                                                    (t (to-buffer loop-current) (move))))
+                         (:eol (setf pending-data nil)
+                               (handle-buffer ,buffer :field)
+                               (handle-no-buffer ,no-buffer :row)
+                               (move))
+                         (:eof (if pending-data
+                                   (progn
+                                     (handle-buffer ,buffer :field)
+                                     (handle-no-buffer ,no-buffer :row)))
+                               (handle-no-buffer ,no-buffer :eof))
+                         (t (setf pending-data t)
+                            (to-buffer loop-current)
+                            (move))))))))
+  
+(defmacro define-properties-parser (name buffer no-buffer &key (context-type 't))
+  `(define-parser-function ,name ,context-type
+     (define-parser-string input
+       (define-parser-output context '(#\Linefeed (#\Return #\Linefeed))
+         (labels ((skip-key-separator ()
+                    (parse-region key-separator
+                                  ((#\Space #\Tab #\Form #\= #\:) (move))
+                                  (t (return-from key-separator))))
+                  
+                  (skip-normal-whitespace ()
+                    (parse-region normal-whitespace
+                                  ((#\Space #\Tab #\Form) (move))
+                                  (t (return-from normal-whitespace))))
+                  
+                  (handle-escaped-eol ()
+                    (if (and (char= #\Return current)
+                             (char= (next) #\Newline))
+                        (move))
+                    (move)
+                    (skip-normal-whitespace))
+
+                  (handle-escape ()
+                    (move)
+                    (case current
+                      ((#\Newline #\Return) (handle-escaped-eol))
+                      (#\u (to-buffer (pass-n-chars 4 4-digit-unicode)) (move))
+                      (#\r (to-buffer #\Return) (move))
+                      (#\f (to-buffer #\Form) (move))
+                      (#\n (to-buffer #\Newline) (move))
+                      (#\t (to-buffer #\Tab) (move))
+                      (t (to-buffer current) (move)))))
+
+           (declare (inline skip-key-separator skip-normal-whitespace handle-escaped-eol handle-escape))
+           
+           (parse-region top-level-region
+                         ((#\# #\!) (move)
+                                    (parse-region comment-region
+                                                  (:eof (handle-no-buffer ,no-buffer :eof)
+                                                        (return-now))
+                                                  (:eol (move)
+                                                        (return-from comment-region))
+                                                  (t (move))))
+                       
+                         (t
+                          (skip-normal-whitespace)
+                          (parse-region key-region
+                                        ((#\Space #\: #\=)
+                                         (handle-buffer ,buffer :key)
+                                         (move)
+                                         (skip-key-separator)
+                                         (parse-region value-region
+                                                       (:eof (handle-buffer ,buffer :value)
+                                                             (handle-no-buffer ,no-buffer :eof)
+                                                             (return-now))
+                                                       
+                                                       (:eol (handle-buffer ,buffer :value)
+                                                             (move)
+                                                             (return-from key-region))
+                                                       
+                                                       (#\\ (handle-escape))
+                                                       
+                                                       (t (to-buffer loop-current)
+                                                          (move))))
+                                        
+                                        (#\\ (handle-escape))
+                                        
+                                        (:eol (if (data-in-buffer-p)
+                                                  (progn
+                                                    (handle-buffer ,buffer :key)
+                                                    (handle-buffer ,buffer :value)))
+                                              (move)
+                                              (return-from key-region))
+                                        
+                                        (:eof (if (data-in-buffer-p)
+                                                  (progn
+                                                    (handle-buffer ,buffer :key)
+                                                    (handle-buffer ,buffer :value)))
+                                              (handle-no-buffer ,no-buffer :eof)
+                                              (return-now))
+                                        
+                                        (t (to-buffer loop-current) (move))))))))))
 

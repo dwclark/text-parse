@@ -4,5 +4,4 @@
 
 (in-package :text-parse-test)
 
-(def-suite macro-helpers-test)
 (def-suite parsers-test)

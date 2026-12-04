@@ -12,134 +12,113 @@
 (defmacro on-end (context event)
   `,context)
 
-(define-line-parser unix-lines on-line on-end :context-type fixnum :eol '(#\Newline))
+(define-line-parser unix-lines-count on-line on-end :context-type fixnum :eol '#.*unix-eol*)
+(define-line-parser crlf-lines-count on-line on-end :context-type fixnum :eol '#.*standard-eol*)
 
-(defun time-count-lines ()
+(test unix-lines-count
   (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/lines/largish.txt"))
          (data (uiop:read-file-string path))
-         (times 100000)
-         (total (float (/ (* times 159000) (* 1024 1024))))
-         (total-lines 0)
-         (the-time (time-it
-                    (dotimes (count times)
-                      (incf total-lines (unix-lines data 0))))))
-    (format t "Total parsed: ~A, Total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
+         (total-lines (unix-lines-count data 0)))
+    (is (= 3000 total-lines))))
 
-#|(defun add-null (s)
-  (concatenate 'string s '(#\Nul)))
+(test crlf-lines-count
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/lines/largish-crlf.txt"))
+         (data (uiop:read-file-string path))
+         (total-lines (crlf-lines-count data 0)))
+    (is (= 3000 total-lines))))
 
-(defun accum-line (context event buffer begin end)
-  (push (subseq buffer begin end) context))
+(defmacro field-counter (ary event buffer start end)
+  `(progn
+     (incf (aref ,ary 0))
+     ,ary))
 
-(defun finish-lines (context event)
-  (reverse context))
+(defmacro row-counter (ary event)
+  `(progn
+     (if (eq :row ,event)
+         (incf (aref ,ary 1)))
+     ,ary))
 
-(define-line-parser unix-lines->list accum-line finish-lines :eol '#.*unix-eol*)
-(define-line-parser crlf-lines->list accum-line finish-lines :sentinel #.*universal-sentinel*)
-(define-line-parser universal->list accum-line finish-lines :eol '#.*universal-newlines* :sentinel #.*universal-sentinel*)
+(define-csv-parser csv-noop field-counter row-counter :context-type (simple-array fixnum (2)))
 
-(defparameter *number-lines* (list "one" "two" "three"))
-(defparameter *number-lines-nulls* (mapcar #'add-null *number-lines*))
-(defparameter *unix-number-lines* (format nil "one~ctwo~cthree" #\Newline #\Newline))
-(defparameter *windows-number-lines* (format nil "one~c~ctwo~c~cthree" #\Return #\Newline #\Return #\Newline))
-(defparameter *windows-number-lines-nulls* (format nil "one~c~c~ctwo~c~c~cthree~c" #\Nul #\Return #\Newline #\Nul #\Return #\Newline #\Nul))
+(test test-csv-noop-large
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/csv/balance-sheets.csv"))
+         (data (uiop:read-file-string path))
+         (results (csv-noop data (make-array 2 :element-type 'fixnum :initial-element 0))))
+    (is (= 60655 (aref results 0)))
+    (is (= 8665 (aref results 1)))))
 
-(defparameter *all* (loop for n from 1 to 11 collecting (format nil "~A" n)))
-(defparameter *all-endings*
-  (format nil "1~c2~c3~c~c4~c5~c6~c7~c8~c9~c10~c11" '#\Linefeed #\Return #\Return #\Linefeed #\Vt #\Page #\Fs #\Gs #\Rs
-          #\Next-Line #\LINE_SEPARATOR #\PARAGRAPH_SEPARATOR))
+(declaim (inline csv-buffer csv-no-buffer))
 
-(test test-unix-line-parser
-  (is (equal *number-lines*
-             (unix-lines->list *unix-number-lines* nil))))
-
-(test test-windows-line-parser
-  (is (equal *number-lines*
-             (crlf-lines->list *windows-number-lines* nil)))
-
-  (is (equal *number-lines*
-             (crlf-lines->list *unix-number-lines* nil)))
-
-  (is (equal *number-lines-nulls*
-             (crlf-lines->list *windows-number-lines-nulls* nil))))
-
-(test test-universal-line-parser
-  (is (equal *number-lines*
-             (universal->list *windows-number-lines* nil)))
-
-  (is (equal *number-lines*
-             (universal->list *unix-number-lines* nil)))
-
-  (is (equal *number-lines-nulls*
-             (universal->list *windows-number-lines-nulls* nil)))
-
-  (is (equal *all*
-             (universal->list *all-endings* nil))))
-
-(defun csv-data (context event buffer begin end)
-  (let ((cols (cdr context)))
-    (vector-push-extend (subseq buffer begin end) cols))
+(defun csv-buffer (context event buffer start end)
+  (declare (type cons context)
+           (type symbol event)
+           (type (simple-array character (*)) buffer)
+           (type fixnum start end))
+  (push (subseq buffer start end) (cdr context))
   context)
 
-(defun csv-no-data (context event)
-  (let ((rows (car context))
-        (cols (cdr context)))
-    (ecase event
-      (:row
-       (vector-push-extend cols rows)
-       (setf (cdr context) (make-array 0 :element-type 'string :adjustable t :fill-pointer 0)))
-      (:eof nil))
-    context))
+(defun csv-no-buffer (context event)
+  (declare (type cons context)
+           (type symbol event))
+  (ecase event
+    (:row
+     (push (reverse (cdr context)) (car context))
+     (setf (cdr context) nil)
+     context)
+     
+    (:eof (reverse (car context)))))
 
-(defun make-csv-context ()
-  (cons (make-array 0 :adjustable t :fill-pointer 0)
-        (make-array 0 :element-type 'string :adjustable t :fill-pointer 0)))
+(define-csv-parser csv->lists csv-buffer csv-no-buffer :context-type cons)
 
-(define-csv-parser standard-csv csv-data csv-no-data)
-(define-csv-parser weird-csv csv-data csv-no-data :sep-char #\~ :quote-char #\')
+(test test-csv->lists
+  (let* ((p1 (asdf:system-relative-pathname "text-parse" "test-data/csv/single-entry.csv"))
+         (d1 (uiop:read-file-string p1))
+         (r1 (csv->lists d1 (cons nil nil)))
+         (p2 (asdf:system-relative-pathname "text-parse" "test-data/csv/with-quotes-crlf.csv"))
+         (d2 (uiop:read-file-string p2))
+         (r2 (csv->lists d2 (cons nil nil)))
+         (crlf '(#\Return #\Newline)))
+    (is (equalp '(("one") ("two") ("") ("three") ("") ("four")) r1))
+    (is (equalp (list (list "field1" "field2" (concatenate 'string "this is" crlf "a multiline" crlf "field"))
+                      (list "another field" "" ""))
+                r2))))
 
-(test test-standard-csv
-  (let* ((data "1,2,3
-4,5,6
-7,8,9")
-         (quoted-data "\"1\",\"2\",\"3\"
-\"4\",\"5\",\"6\"
-\"7\",\"8\",\"9\"")
-         (lots-of-quotes "\"on\"\"e\",\"tw\"\"o\",\"thre\"\"e\""))
-         
-    
-    (is (equalp (vector (vector "1" "2" "3") (vector "4" "5" "6") (vector "7" "8" "9"))
-                (car (standard-csv data (make-csv-context)))))
-    (is (equalp (vector (vector "1" "2" "3") (vector "4" "5" "6") (vector "7" "8" "9"))
-                (car (standard-csv quoted-data (make-csv-context)))))
-    (is (equalp (vector (vector "on\"e" "tw\"o" "thre\"e"))
-                (car (standard-csv lots-of-quotes (make-csv-context)))))
-    ))
+(define-csv-parser tsv->lists csv-buffer csv-no-buffer :context-type cons :sep-char #\Tab :quote-char #\')
 
-(test test-weird-csv
-  (let* ((data "1~2~3
-'4'~'5'~'6'"))
-    (is (equalp (vector (vector "1" "2" "3") (vector "4" "5" "6"))
-                (car (weird-csv data (make-csv-context)))))))
+(test test-tsv->lists
+  (let* ((p1 (asdf:system-relative-pathname "text-parse" "test-data/csv/weird.tsv"))
+         (d1 (uiop:read-file-string p1))
+         (r1 (tsv->lists d1 (cons nil nil))))
+    (is (equalp (list (list "r1f1" "r1f2" "r1f3")
+                      (list "r2f1" "r2f1" "r2f3"))
+                r1))))
 
-(defun make-properties-context ()
-  (cons (make-hash-table :test 'equal) ""))
-  
+(defun time-count-fields-rows ()
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/csv/balance-sheets.csv"))
+         (data (uiop:read-file-string path))
+         (times 10000)
+         (total (float (/ (* times 1081453) (* 1024 1024))))
+         (the-time (time-it
+                    (dotimes (count times)
+                      (csv-noop data (make-array 2 :element-type 'fixnum :initial-element 0))))))
+    (format t "Total parsed: ~A mb, Total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
+
+(declaim (inline properties-data properties-no-data))
 (defun properties-data (context event buffer begin end)
-  (let ((hash-table (car context)))
-    (ecase event
-      (:key (setf (cdr context) (subseq buffer begin end)))
-      (:value
-       (setf (gethash (cdr context) hash-table) (subseq buffer begin end))
-       (setf (cdr context) ""))))
+  (declare (type hash-table context)
+           (type (simple-array character (*)) buffer)
+           (type fixnum begin end))
+  (ecase event
+    (:key (setf (gethash :current-key context) (subseq buffer begin end)))
+    (:value
+     (setf (gethash (gethash :current-key context) context) (subseq buffer begin end))
+     (remhash :current-key context)))
   context)
 
 (defun properties-no-data (context event)
-  (ecase event
-    (:eol context)
-    (:eof (car context))))
-       
-(define-properties-parser standard-properties properties-data properties-no-data)
+  context)
+
+(define-properties-parser standard-properties properties-data properties-no-data :context-type hash-table)
 
 (test test-simplest-properties
   (let* ((simplest "foo1=bar1
@@ -160,17 +139,16 @@ helloInJapanese = こんにちは")
                          (cons (format nil "foo~c~c~c" #\Tab #\Newline #\K) (format nil "barb"))
                          (cons "foo5" "Happy Birthday!")
                          (cons "helloInJapanese" "こんにちは")))
-         (processed (standard-properties simplest (make-properties-context))))
-                                        
+         (processed (standard-properties simplest (make-hash-table :test 'equal))))
 
-    (is (length expected) (hash-table-size processed))
+    (is (length expected) (hash-table-count processed))
     (loop for (e-key . e-value) in expected
           do (is (equal e-value (gethash e-key processed))))))
 
 (test test-sample-wiki
   (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
          (data (uiop:read-file-string path))
-         (processed (standard-properties data (make-properties-context))))
+         (processed (standard-properties data (make-hash-table :test 'equal))))
     (is (= 16 (hash-table-count processed)))
     (is (equal "https://en.wikipedia.org/" (gethash "website" processed)))
     (is (equal "English" (gethash "language" processed)))
@@ -190,9 +168,21 @@ helloInJapanese = こんにちは")
     (is (equal "こんにちは" (gethash "helloInJapanese" processed)))
     (is (equal "こんにちは" (gethash "encodedHelloInJapanese" processed)))))
 
+(defun time-optimized-speed ()
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
+         (data (uiop:read-file-string path))
+         (processed (standard-properties data (make-hash-table :test 'equal)))
+         (times 100000)
+         (total (float (/ (* times 3014) (* 1024 1024))))
+         (the-time (time-it
+                    (dotimes (count times)
+                      (let ((processed (standard-properties data (make-hash-table :test 'equal))))
+                        (if (not (= 16 (hash-table-count processed)))
+                            (error "not correct parse")))))))
+    (format t "Total parsed: ~A MB, total time: ~A secs~%" total (float (/ the-time internal-time-units-per-second)))))
 
-(declaim (optimize (debug 0) (safety 1) (speed 3))
-         (inline optimized-data optimized-no-data no-op-data no-op-no-data))
+
+#|
 
 (defun optimized-data (context event buffer begin end)
   (declare (type cons context)
