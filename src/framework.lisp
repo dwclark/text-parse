@@ -4,7 +4,7 @@
   (let ((func-name (symbol-name name)))
     `(setf (symbol-function (intern ,func-name))
 	       (lambda (input context)
-             (declare (optimize (speed 0) (safety 3) (debug 3))
+             (declare (optimize (speed 3) (safety 1) (debug 1))
                       (type ,context-type context))
              (block ,name
                (flet ((return-now ()
