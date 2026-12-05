@@ -13,9 +13,14 @@
           finally (setf (char new-string size) c))
     new-string))
 
+(defun next-char-after (tree-chars)
+  (let ((all (alexandria:flatten tree-chars)))
+    (code-char (1+ (char-code (first (sort all #'char>)))))))
+
 (defun multiple-char-match (list-chars)
-  `(or ,@(loop for c in list-chars
-               collecting `(char= ,c loop-current))))
+  `(and (char< loop-current ,(next-char-after list-chars))
+        (or ,@(loop for c in list-chars
+                    collecting `(char= ,c loop-current)))))
 
 (defun eol-test (e)
   (if (characterp e)
@@ -27,8 +32,9 @@
 (defun eol->cond-clause (eol execute-clauses)
   (if (= 1 (length eol))
       `((char= ,(car eol) loop-current) ,@execute-clauses)
-      `((or ,@(loop for e in eol
-                    collecting (eol-test e)))
+      `((and (char< loop-current ,(next-char-after eol))
+             (or ,@(loop for e in eol
+                         collecting (eol-test e))))
         ,@execute-clauses)))
 
 (defun clause->cond-clause (clause eol)
