@@ -8,7 +8,11 @@
   :components ((:file "src/package")
                (:file "src/constants")
                (:file "src/utils")
-               (:file "src/framework")))
+               (:file "src/framework")
+               (:file "src/line-parser")
+               (:file "src/csv-parser")
+               (:file "src/properties-parser")
+               (:file "src/json-parser")))
 
 (asdf:defsystem #:text-parse/test
   :description "Text Parse Tests"
