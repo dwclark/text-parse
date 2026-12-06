@@ -78,90 +78,93 @@
                                           (progn
                                             (pop the-stack)
                                             (push :data the-stack))
-                                          (error "mismatched start-arrray")))
+                                          (error "mismatched start-array with ~A" event)))
                         (:start-object (if (eq event :end-object)
                                            (progn
                                              (pop the-stack)
                                              (push :data the-stack))
-                                           (error "mismatched start-object")))))))
-
-           ;;TODO inline the above labels functions
-           (parse-region top-level
-                         ;;whitespace handling
-                         ((#\Space #\Tab #\Newline #\Return) (move))
-                         
-                         ;; string handling
-                         (#\" (move)
-                              (parse-region string-region
-                                            (#\" (move)
-                                                 (handle-stack-data :string t)
-                                                 (return-from string-region))
-                                            (#\\ (move)
-                                                 (ecase current
-                                                   ((#\" #\\ #\/) (to-buffer current))
-                                                   (#\b (to-buffer #\Backspace))
-                                                   (#\f (to-buffer #\Formfeed))
-                                                   (#\n (to-buffer #\Newline))
-                                                   (#\r (to-buffer #\Return))
-                                                   (#\t (to-buffer #\Tab))
-                                                   (#\u (to-buffer (pass-n-chars 4 4-digit-unicode))))
-                                                 (move))
-                                            (:eof (error "got eof before found \" character"))
-                                            (t (move)
-                                               (to-buffer loop-current))))
-                         
-                         ;; number handling
-                         ((#\- #\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9)
-                          (let ((is-float nil))
-                            (to-buffer loop-current)
-                            (move)
-                            (parse-region number-region
-                                          ((#\- #\+ #\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9)
-                                           (to-buffer loop-current)
-                                           (move))
-                                          ((#\. #\e #\E)
-                                           (to-buffer loop-current)
-                                           (setf is-float t)
-                                           (move))
-                                          (:eof (cleanup-stack))
-                                          (t (handle-stack-data (if is-float :float :integer) t)
-                                             (return-from number-region)))))
-                         ;; null handling
-                         (#\n (pass-n-chars 3 (lambda (c1 c2 c3)
-                                                (if (not (and (char= #\u c1)
-                                                              (char= #\l c2)
-                                                              (char= #\l c3)))
-                                                    (error "expecting null"))))
+                                           (error "mismatched start-object with -A" event))))))
+             
+             ;;TODO inline the above labels functions
+             (parse-region top-level
+                           ;;whitespace handling
+                           ((#\Space #\Tab #\Newline #\Return) (move))
+                           
+                           ;; string handling
+                           (#\" (move)
+                                (parse-region string-region
+                                              (#\" (move)
+                                                   (handle-stack-data :string t)
+                                                   (return-from string-region))
+                                              (#\\ (move)
+                                                   (ecase current
+                                                     ((#\" #\\ #\/) (to-buffer current))
+                                                     (#\b (to-buffer #\Backspace))
+                                                     (#\f (to-buffer #\Formfeed))
+                                                     (#\n (to-buffer #\Newline))
+                                                     (#\r (to-buffer #\Return))
+                                                     (#\t (to-buffer #\Tab))
+                                                     (#\u (to-buffer (pass-n-chars 4 4-digit-unicode))))
+                                                   (move))
+                                              (:eof (error "got eof before found \" character"))
+                                              (t (move)
+                                                 (to-buffer loop-current))))
+                           
+                           ;; number handling
+                           ((#\- #\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9)
+                            (let ((is-float nil))
+                              (to-buffer loop-current)
                               (move)
-                              (handle-stack-data :null nil))
-                         
-                         ;; true handling
-                         (#\t (pass-n-chars 3 (lambda (c1 c2 c3)
-                                                (if (not (and (char= #\r c1)
-                                                              (char= #\u c2)
-                                                              (char= #\e c3)))
-                                                    (error "expecting true"))))
-                              (move)
-                              (handle-stack-data :true nil))
-                         
-                         ;;false handling
-                         (#\f (pass-n-chars 4 (lambda (c1 c2 c3 c4)
-                                                (if (not (and (char= #\a c1)
-                                                              (char= #\l c2)
-                                                              (char= #\s c3)
-                                                              (char= #\e c3)))
-                                                    (error "expecting false"))))
-                              (move)
-                              (handle-stack-data :false nil))
-                         
-                         ;; separator handling
-                         (#\: (handle-colon) (move))
-                         (#\, (handle-comma) (move))
-                         
-                         ;; start/end object/array
-                         (#\{ (handle-start :start-object) (move))
-                         (#\} (handle-end :end-object) (move))
-                         (#\[ (handle-start :start-array) (move))
-                         (#\] (handle-end :end-array) (move))
-                         
-                         (:eof (cleanup-stack))))))))
+                              (parse-region number-region
+                                            ((#\- #\+ #\0 #\1 #\2 #\3 #\4 #\5 #\6 #\7 #\8 #\9)
+                                             (to-buffer loop-current)
+                                             (move))
+                                            ((#\. #\e #\E)
+                                             (to-buffer loop-current)
+                                             (setf is-float t)
+                                             (move))
+                                            (:eof
+                                             (handle-stack-data (if is-float :float :integer) t)
+                                             (cleanup-stack))
+                                            (t (handle-stack-data (if is-float :float :integer) t)
+                                               (return-from number-region)))))
+                           ;; null handling
+                           (#\n (pass-n-chars 3 (lambda (c1 c2 c3)
+                                                  (if (not (and (char= #\u c1)
+                                                                (char= #\l c2)
+                                                                (char= #\l c3)))
+                                                      (error "expecting null"))))
+                                (move)
+                                (handle-stack-data :null nil))
+                           
+                           ;; true handling
+                           (#\t (pass-n-chars 3 (lambda (c1 c2 c3)
+                                                  (if (not (and (char= #\r c1)
+                                                                (char= #\u c2)
+                                                                (char= #\e c3)))
+                                                      (error "expecting true"))))
+                                (move)
+                                (handle-stack-data :true nil))
+                           
+                           ;;false handling
+                           (#\f (pass-n-chars 4 (lambda (c1 c2 c3 c4)
+                                                  (if (not (and (char= #\a c1)
+                                                                (char= #\l c2)
+                                                                (char= #\s c3)
+                                                                (char= #\e c4)))
+                                                      (error "expecting false, got ~c~c~c~c~c" #\f c1 c2 c3 c4))))
+                                (move)
+                                (handle-stack-data :false nil))
+                           
+                           ;; separator handling
+                           (#\: (handle-colon) (move))
+                           (#\, (handle-comma) (move))
+                           
+                           ;; start/end object/array
+                           (#\{ (handle-start :start-object) (move))
+                           (#\} (handle-end :end-object) (move))
+                           (#\[ (handle-start :start-array) (move))
+                           (#\] (handle-end :end-array) (move))
+                           
+                           (:eof (cleanup-stack)))))))))
+  

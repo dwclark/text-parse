@@ -25,5 +25,6 @@
 
   :components ((:file "test/package")
                (:file "test/utils")
-               (:file "test/parsers-test")))
+               (:file "test/parsers-test")
+               (:file "test/json-parser-test")))
 
