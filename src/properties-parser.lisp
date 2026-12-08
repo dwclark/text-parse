@@ -1,7 +1,7 @@
 (in-package :text-parse)
 
-(defmacro define-properties-parser (name buffer no-buffer &key (context-type 't))
-  `(define-parser-function ,name ,context-type
+(defmacro define-properties-parser (name buffer no-buffer &key (context-type 't) (finalizer 'identity))
+  `(define-parser-function ,name ,context-type ,finalizer
      (define-parser-string input
        (define-parser-output context '(#\Linefeed (#\Return #\Linefeed))
          (labels ((skip-key-separator ()

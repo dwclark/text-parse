@@ -174,7 +174,7 @@ helloInJapanese = こんにちは")
   (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/properties/sample-wiki.properties"))
          (data (uiop:read-file-string path))
          (processed (standard-properties data (make-hash-table :test 'equal)))
-         (times 100000)
+         (times 1000000)
          (total (float (/ (* times 3014) (* 1024 1024))))
          (the-time (time-it
                     (dotimes (count times)

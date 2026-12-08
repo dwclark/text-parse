@@ -1,6 +1,6 @@
 (in-package :text-parse)
 
-(defmacro define-parser-function (name context-type &body body)
+(defmacro define-parser-function (name context-type finalizer &body body)
   (let ((func-name (symbol-name name)))
     `(setf (symbol-function (intern ,func-name))
 	       (lambda (input context)
@@ -8,9 +8,9 @@
                       (type ,context-type context))
              (block ,name
                (flet ((return-now ()
-                        (return-from ,name context)))
+                        (return-from ,name (,finalizer context))))
                  ,@body
-                 context))))))
+                 (,finalizer context)))))))
 
 (defmacro define-parser-output (context eol &body spec)
   (with-unique-names (size buffer pos)

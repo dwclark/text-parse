@@ -1,0 +1,29 @@
+{
+  "testRunId": "run-2026-11-30-001",
+  "status": "passed",
+  "durationMs": 142,
+  "environment": {
+    "name": "staging",
+    "region": "us-west-2"
+  },
+  "users": [
+    {
+      "id": 101,
+      "username": "alex_tester",
+      "email": "alex@example.com",
+      "active": true,
+      "roles": ["admin", "qa"]
+    },
+    {
+      "id": 102,
+      "username": "sam_dev",
+      "email": "sam@example.com",
+      "active": false,
+      "roles": ["viewer"]
+    }
+  ],
+  "metadata": {
+    "tags": ["smoke-test", "json-v1"],
+    "notes": null
+  }
+}

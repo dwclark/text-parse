@@ -1,9 +1,9 @@
 (in-package :text-parse)
 
 (defmacro define-csv-parser (name buffer no-buffer
-                             &key (context-type 't) (sep-char #\,) (quote-char #\")
+                             &key (context-type 't) (finalizer 'identity) (sep-char #\,) (quote-char #\")
                              (eol ''(#\Linefeed (#\Return #\Linefeed))))
-  `(define-parser-function ,name ,context-type
+  `(define-parser-function ,name ,context-type ,finalizer
      (define-parser-string input
        (define-parser-output context ,eol
          (let ((pending-data nil))

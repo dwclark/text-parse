@@ -1,89 +1,113 @@
 (in-package :text-parse)
 
-(defmacro define-json-parser (name buffer no-buffer &key (context-type 't))
-  `(define-parser-function ,name ,context-type
+(defmacro define-json-parser (name buffer no-buffer &key (context-type 't) (finalizer 'identity))
+  `(define-parser-function ,name ,context-type ,finalizer
      (define-parser-string input
        (define-parser-output context '(#\Newline)
-         (let ((the-stack nil))
-           (labels ((cleanup-stack ()
-                      (if (eq :data (first the-stack))
-                          (pop the-stack))
-                      
-                      (if (null the-stack)
-                          (return-now)
-                          (error "stack is imbalanced")))
+         (let ((the-stack nil)
+               (stack-fresh t))
+           (labels ((container-state ()
+                      (let ((top (car the-stack)))
+                        (if (or (null top) (eq :start-object top) (eq :start-array top))
+                            (values top top)
+                            (values top (cadr the-stack)))))
 
-                    (handle-data (event is-buffered)
-                      (if is-buffered
-                          (handle-buffer ,buffer event)
-                          (handle-no-buffer ,no-buffer event))
-                      (push :data the-stack))
+                    (push-array-container (stack-event top)
+                      (ecase top
+                        (:comma
+                         (if (or (eq :value stack-event) (eq :start-array stack-event) (eq :start-object stack-event))
+                             (progn (pop the-stack)
+                                    (push stack-event the-stack))
+                             (error "~A not possible after comma" stack-event)))
+                        
+                        (:value
+                         (pop the-stack)
+                         (cond ((eq :comma stack-event)
+                                (push :comma the-stack))
+                               ((eq :end-array stack-event)
+                                (pop the-stack)
+                                (push :value the-stack))
+                               (t (error "~A not possible after value" stack-event))))
 
-                    (handle-stack-data (event is-buffered)
-                      (if the-stack
-                          (let ((top (first the-stack)))
-                            (cond ((and (eq :string event)
-                                        (eq :start-object top))
-                                   (handle-data :key t))
-                                  
-                                  ((eq :start-array top)
-                                   (handle-data event is-buffered))
-                                  
-                                  ((or (eq :comma top) (eq :colon top))
-                                   (pop the-stack)
-                                   (handle-data event is-buffered))
+                        (:start-array
+                         (cond ((or (eq :value stack-event) (eq :start-array stack-event) (eq :start-object stack-event))
+                                (push stack-event the-stack))
+                               ((eq :end-array stack-event)
+                                (pop the-stack)
+                                (push :value the-stack))
+                               (t (error "~A not possible after start-array" stack-event))))))
 
-                                  (t (error "misplaced ~A" event))))
-                          (handle-data event is-buffered)))
+                    (ensure-key (event)
+                      (if (eq :string event)
+                          (push :key the-stack)
+                          (error "key must be string"))
+                      :key)
+                          
+                    (push-object-container (event stack-event top)
+                      (let ((to-send event))
+                        (ecase top
+                          (:comma
+                           (pop the-stack)
+                           (setf to-send (ensure-key event)))
 
-                    (handle-comma ()
-                      (if (and the-stack
-                               (eq :data (first the-stack))
-                               (or (eq :start-object (second the-stack))
-                                   (eq :start-array (second the-stack))))
-                          (progn
-                            (pop the-stack)
-                            (push :comma the-stack))
-                          (error "misplaced or dangling comma")))
+                          (:key
+                           (if (eq :colon stack-event)
+                               (progn (pop the-stack)
+                                      (push :colon the-stack))
+                               (error "colon must come after key")))
 
-                    (handle-colon ()
-                      (if (and the-stack
-                               (eq :data (first the-stack))
-                               (eq :start-object (second the-stack)))
-                          (progn
-                            (pop the-stack)
-                            (push :colon the-stack))
-                          (error "misplaced colon")))
+                          (:colon
+                           (if (or (eq :value stack-event) (eq :start-array stack-event) (eq :start-object stack-event))
+                               (progn (pop the-stack)
+                                      (push stack-event the-stack))
+                               (error "~A can't follow colon" stack-event)))
 
-                    (handle-start (event)
-                      (let ((1st (first the-stack)))
-                        (cond ((or (not the-stack)
-                                   (eq :start-array 1st))
-                               (push event the-stack))
+                          (:value
+                           (pop the-stack)
+                           (cond ((eq :comma stack-event)
+                                  (push :comma the-stack))
 
-                              ((or (eq :colon 1st)
-                                   (and (eq :comma 1st)
-                                        (not (eq :start-object (second the-stack)))))
-                               (pop the-stack)
-                               (push event the-stack))
+                                 ((eq :end-object stack-event)
+                                  (pop the-stack)
+                                  (push :value the-stack))
 
-                              (t (error "illegal ~A" event)))))
+                                 (t (error "expected comma or end object"))))
+                          
+                          (:start-object
+                           (setf to-send (ensure-key event))))
 
-                    (handle-end (event)
-                      (if (eq :data (first the-stack))
-                          (pop the-stack))
-                      
-                      (ecase (first the-stack)
-                        (:start-array (if (eq event :end-array)
-                                          (progn
-                                            (pop the-stack)
-                                            (push :data the-stack))
-                                          (error "mismatched start-array with ~A" event)))
-                        (:start-object (if (eq event :end-object)
-                                           (progn
-                                             (pop the-stack)
-                                             (push :data the-stack))
-                                           (error "mismatched start-object with -A" event))))))
+                        to-send))
+
+                    (push-nil-container (stack-event top)
+                      (if (and stack-fresh (null top))
+                          (progn (push stack-event the-stack)
+                                 (setf stack-fresh nil))
+                          (error "stack in an invalid state")))
+                    
+                    (push-stack (event stack-event is-buffered)
+                      (let ((to-send event))
+                        (multiple-value-bind (top container) (container-state)
+                          (cond ((eq :start-array container)
+                                 (push-array-container stack-event top))
+                                ((eq :start-object container)
+                                 (setf to-send (push-object-container event stack-event top)))
+                                ((null container)
+                                 (push-nil-container stack-event top))
+                                (t (error "stack is in an invalid state"))))
+
+                        (if event
+                            (if is-buffered
+                                (handle-buffer ,buffer to-send)
+                                (handle-no-buffer ,no-buffer to-send)))))
+
+                    (cleanup-stack ()
+                      (handle-no-buffer ,no-buffer :eof)
+                      (multiple-value-bind (top container) (container-state)
+                        (if (/= 1 (length the-stack))
+                            (error "stack has incorrect number of elements at end"))
+                        (return-now))))
+
+             (declare (inline container-state push-array-container ensure-key push-object-container push-nil-container cleanup-stack push-stack))
              
              ;;TODO inline the above labels functions
              (parse-region top-level
@@ -94,7 +118,7 @@
                            (#\" (move)
                                 (parse-region string-region
                                               (#\" (move)
-                                                   (handle-stack-data :string t)
+                                                   (push-stack :string :value t)
                                                    (return-from string-region))
                                               (#\\ (move)
                                                    (ecase current
@@ -124,9 +148,9 @@
                                              (setf is-float t)
                                              (move))
                                             (:eof
-                                             (handle-stack-data (if is-float :float :integer) t)
+                                             (push-stack (if is-float :float :integer) :value t)
                                              (cleanup-stack))
-                                            (t (handle-stack-data (if is-float :float :integer) t)
+                                            (t (push-stack (if is-float :float :integer) :value t)
                                                (return-from number-region)))))
                            ;; null handling
                            (#\n (pass-n-chars 3 (lambda (c1 c2 c3)
@@ -134,8 +158,9 @@
                                                                 (char= #\l c2)
                                                                 (char= #\l c3)))
                                                       (error "expecting null"))))
-                                (move)
-                                (handle-stack-data :null nil))
+
+                                (push-stack :null :value nil)
+                                (move))
                            
                            ;; true handling
                            (#\t (pass-n-chars 3 (lambda (c1 c2 c3)
@@ -143,8 +168,9 @@
                                                                 (char= #\u c2)
                                                                 (char= #\e c3)))
                                                       (error "expecting true"))))
-                                (move)
-                                (handle-stack-data :true nil))
+
+                                (push-stack :true :value nil)
+                                (move))
                            
                            ;;false handling
                            (#\f (pass-n-chars 4 (lambda (c1 c2 c3 c4)
@@ -153,18 +179,18 @@
                                                                 (char= #\s c3)
                                                                 (char= #\e c4)))
                                                       (error "expecting false, got ~c~c~c~c~c" #\f c1 c2 c3 c4))))
-                                (move)
-                                (handle-stack-data :false nil))
+                                
+                                (push-stack :false :value nil)
+                                (move))
                            
                            ;; separator handling
-                           (#\: (handle-colon) (move))
-                           (#\, (handle-comma) (move))
+                           (#\: (push-stack nil :colon nil) (move))
+                           (#\, (push-stack nil :comma nil) (move))
                            
                            ;; start/end object/array
-                           (#\{ (handle-start :start-object) (move))
-                           (#\} (handle-end :end-object) (move))
-                           (#\[ (handle-start :start-array) (move))
-                           (#\] (handle-end :end-array) (move))
+                           (#\{ (push-stack :start-object :start-object nil) (move))
+                           (#\} (push-stack :end-object :end-object nil) (move))
+                           (#\[ (push-stack :start-array :start-array nil) (move)) 
+                           (#\] (push-stack :end-array :end-array nil) (move))
                            
                            (:eof (cleanup-stack)))))))))
-  
