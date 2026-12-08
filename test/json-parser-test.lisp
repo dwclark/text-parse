@@ -30,8 +30,8 @@
 (declaim (inline handle-new-data vec-map-buffer vec-map-no-buffer))
 
 (defun handle-new-data (stack event data)
-  (declare (type stack list)
-           (type event symbol))
+  (declare (type list stack)
+           (type symbol event))
   
   (let ((top (first stack)))
     (etypecase top
@@ -46,8 +46,8 @@
     stack))
 
 (defun vec-map-buffer (stack event buffer start end)
-  (declare (type stack list)
-           (type event symbol)
+  (declare (type list stack)
+           (type symbol event)
            (type (simple-array character (*)) buffer)
            (type fixnum start end))
   
@@ -59,8 +59,8 @@
                                (read-from-string buffer nil nil :start start :end end))))))
         
 (defun vec-map-no-buffer (stack event)
-  (declare (type stack list)
-           (type event symbol))
+  (declare (type list stack)
+           (type symbol event))
   
   (ecase event
     (:start-object (let* ((new (make-hash-table :test 'equal))
@@ -138,7 +138,7 @@
   (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/json/64KB.json"))
          (data (uiop:read-file-string path))
          (processed (vec-map-json data nil))
-         (times 10000)
+         (times 100000)
          (total (float (/ (* times 63790) (* 1024 1024))))
          (the-time (time-it
                     (dotimes (count times)
@@ -150,3 +150,19 @@
             (float (/ the-time internal-time-units-per-second))
             (/ total (/ the-time internal-time-units-per-second)))))
 
+
+(define-json-parser no-op-json no-op no-op)
+
+(defun time-no-op-json ()
+  (let* ((path (asdf:system-relative-pathname "text-parse" "test-data/json/64KB.json"))
+         (data (uiop:read-file-string path))
+         (times 100000)
+         (total (float (/ (* times 63790) (* 1024 1024))))
+         (the-time (time-it
+                    (dotimes (count times)
+                      (no-op-json data nil)))))
+
+    (format t "Total parsed: ~A MB, total time: ~A secs, ~A MB/s~%"
+            total
+            (float (/ the-time internal-time-units-per-second))
+            (/ total (/ the-time internal-time-units-per-second)))))

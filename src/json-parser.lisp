@@ -4,6 +4,11 @@
   `(define-parser-function ,name ,context-type ,finalizer
      (define-parser-string input
        (define-parser-output context '(#\Newline)
+         ;; This list stuff really doesn't add much to the execution time.
+         ;; The no-op version rips through the data at 675 MB/s or more
+         ;; It's the allocating version that costs a lot.
+         ;; It looks like the slowest cost in the allocating functions is string allocation,
+         ;; followed by float allocation.
          (let ((the-stack nil)
                (stack-fresh t))
            (labels ((container-state ()
@@ -102,10 +107,9 @@
 
                     (cleanup-stack ()
                       (handle-no-buffer ,no-buffer :eof)
-                      (multiple-value-bind (top container) (container-state)
-                        (if (/= 1 (length the-stack))
-                            (error "stack has incorrect number of elements at end"))
-                        (return-now))))
+                      (if (/= 1 (length the-stack))
+                          (error "stack has incorrect number of elements at end"))
+                      (return-now)))
 
              (declare (inline container-state push-array-container ensure-key push-object-container push-nil-container cleanup-stack push-stack))
              
@@ -184,8 +188,8 @@
                                 (move))
                            
                            ;; separator handling
-                           (#\: (push-stack nil :colon nil) (move))
-                           (#\, (push-stack nil :comma nil) (move))
+                           (#\: (push-stack 'nil :colon nil) (move))
+                           (#\, (push-stack 'nil :comma nil) (move))
                            
                            ;; start/end object/array
                            (#\{ (push-stack :start-object :start-object nil) (move))
